@@ -20,8 +20,8 @@ I stated the proposed answer before running anything: last year's hotspots predi
 
 ## The data
 
-- SDOT Collisions All Years. 264,275 collisions, 63 fields, 2003 to 2026, pulled 2026-12-18. 255,853 have coordinates and a date (3.2% have none). 5,005 of those are serious. Source: [SDOT FeatureServer, layer 0](https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/SDOT_Collisions_All_Years_1/FeatureServer). License: not yet confirmed. Check the Seattle open data terms before reuse.
-- Overture Maps transportation segments, release 2026-12-16.0. 130,745 segments touching the Seattle boundary, of which 29,953 are motor roads. Source: [overturemaps.org](https://overturemaps.org). License: not yet confirmed. Check Overture's terms before reuse.
+- SDOT Collisions All Years. 264,275 collisions, 63 fields, 2003 to 2026, pulled 2026-12-18. 255,853 have coordinates and a date (3.2% have none). 5,005 of those are serious. Source: [SDOT FeatureServer, layer 0](https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/SDOT_Collisions_All_Years_1/FeatureServer). License: custom. The City of Seattle makes no warranty as to accuracy. Not endorsed by the City or SDOT.
+- Overture Maps transportation segments, release 2026-12-16.0. 130,745 segments touching the Seattle boundary, of which 29,953 are motor roads. Source: [overturemaps.org](https://overturemaps.org). License: ODbL. © OpenStreetMap contributors, available under the Open Database License. Data from TomTom. Attribution details: [docs.overturemaps.org/attribution](https://docs.overturemaps.org/attribution).
 - Overture division_area, one row for the Seattle boundary, same release.
 - Basemap: OpenFreeMap (OpenMapTiles, OpenStreetMap contributors).
 
@@ -153,3 +153,9 @@ Pick the displayed model before looking at the holdout, so its performance is a 
 ## Author
 
 William Harris. Map illustrator and cartographer working in geospatial analysis. [Portfolio](https://williamharrismaps.com) · [GitHub](https://github.com/willcharris) · will@williamharrismaps.com
+
+## Attribution and data licenses
+
+- Collisions: SDOT Collisions All Years, City of Seattle Open Data portal. Custom license; the City makes no warranty as to accuracy. Pulled 2026-12-18, 264,275 records. Not endorsed by the City of Seattle or SDOT.
+- Roads: Overture Maps Foundation transportation segments, release 2026-12-16.0. © OpenStreetMap contributors, available under the Open Database License (ODbL). Data from TomTom. The road-derived files in this repo (`data/processed/cell_features.csv` and the street names in `docs/data/cells.geojson`) are derived from this data and are offered under ODbL.
+- Basemap: OpenFreeMap, © OpenMapTiles, data from OpenStreetMap.
