@@ -50,6 +50,10 @@ summary{cursor:pointer}
   <aside id="panel">
     <h2>Year</h2>
     <div id="years"></div>
+    <h2>Individual collisions</h2>
+    <label class="lg"><input type="checkbox" id="showColl"> Show collision points on the observed side (zoom in to level 12 or closer)</label>
+    <label class="lg"><input type="checkbox" id="serOnly" checked> Serious only</label>
+    <p class="note">Points are SDOT collisions with coordinates for the selected year. Counts of minor collisions shifted with reporting changes (for example in 2013 and 2020), so treat them as context, not a trend.</p>
     <h2>How the model did</h2>
     <div id="readout"></div>
     <h2>Legend</h2>
@@ -78,6 +82,7 @@ summary{cursor:pointer}
   </main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pmtiles@4/dist/pmtiles.js"></script>
 <script>
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 const BLANK = {version:8, sources:{}, layers:[{id:'bg', type:'background', paint:{'background-color':'#f4f0e8'}}]};
@@ -127,6 +132,11 @@ function addLayers(m, isA){
     m.addLayer({id:'obs', type:'fill', source:'cells', paint:{'fill-color':'rgba(0,0,0,0)', 'fill-opacity':0.88}});
   }
   m.addLayer({id:'grid', type:'line', source:'cells', paint:{'line-color':'#a89f8e', 'line-opacity':0.45, 'line-width':0.3}});
+  if (!isA){
+    m.addSource('coll', {type:'vector', url:'pmtiles://' + new URL('data/collisions.pmtiles', location.href).href});
+    m.addLayer({id:'coll-other', type:'circle', source:'coll', 'source-layer':'collisions', minzoom:12, layout:{visibility:'none'}, paint:{'circle-radius':['interpolate', ['linear'], ['zoom'], 12, 1.2, 16, 3], 'circle-color':'#7a7468', 'circle-opacity':0.4}});
+    m.addLayer({id:'coll-serious', type:'circle', source:'coll', 'source-layer':'collisions', minzoom:12, layout:{visibility:'none'}, paint:{'circle-radius':['interpolate', ['linear'], ['zoom'], 12, 3, 16, 7], 'circle-color':'#2a2724', 'circle-stroke-color':'#ffffff', 'circle-stroke-width':1}});
+  }
   m.addLayer({id:'hit', type:'fill', source:'cells', paint:{'fill-color':'#000', 'fill-opacity':0.01}});
   m.addLayer({id:'sel', type:'line', source:'cells', filter:['==', ['get', 'cell_id'], '__none__'], paint:{'line-color':'#111', 'line-width':3}});
   m.on('click', e => {
@@ -161,6 +171,10 @@ function renderLegend(){
   );
   const th = year === 2027 ? ['1 serious crash', '2 to 3 serious crashes', '4 or more serious crashes'] : ['1 serious crash', '2 serious crashes', '3 or more serious crashes'];
   th.forEach((t, i) => box.append(h('div', {class:'lg'}, h('span', {class:'sw', style:'background:' + OBS_COL[i]}), 'Observed: ' + t + (year === 2027 ? ', 2023 to 2025 total' : ''))));
+  box.append(
+    h('div', {class:'lg'}, h('span', {class:'sw', style:'width:12px;height:12px;border-radius:50%;background:#2a2724'}), 'Serious collision point (when shown)'),
+    h('div', {class:'lg'}, h('span', {class:'sw', style:'width:8px;height:8px;border-radius:50%;background:#7a7468'}), 'Other collision point (when shown)')
+  );
 }
 function renderReadout(){
   const box = document.getElementById('readout'); box.innerHTML = '';
@@ -203,6 +217,9 @@ function setYear(y){
   mapA.setPaintProperty('pred-line', 'line-width', ['match', ['get', fc], 4, 1.6, 3, 1, 2, 0.6, 0]);
   const th = y === 2027 ? [1, 2, 4] : [1, 2, 3];
   mapB.setPaintProperty('obs', 'fill-color', ['step', ['get', of], 'rgba(0,0,0,0)', th[0], OBS_COL[0], th[1], OBS_COL[1], th[2], OBS_COL[2]]);
+  const yf = y === 2027 ? ['all', ['>=', ['get', 'year'], 2023], ['<=', ['get', 'year'], 2025]] : ['==', ['get', 'year'], y];
+  mapB.setFilter('coll-serious', ['all', yf, ['>=', ['get', 'sev'], 3]]);
+  mapB.setFilter('coll-other', ['all', yf, ['<', ['get', 'sev'], 3]]);
   renderYears(); renderLegend(); renderReadout(); renderBadges(); renderCell();
 }
 function select(id){
@@ -246,8 +263,17 @@ function initDivider(){
     if (e.key === 'ArrowRight') set(cur + 30);
   });
 }
+function initCollControls(){
+  const show = document.getElementById('showColl'), ser = document.getElementById('serOnly');
+  const apply = () => {
+    mapB.setLayoutProperty('coll-serious', 'visibility', show.checked ? 'visible' : 'none');
+    mapB.setLayoutProperty('coll-other', 'visibility', show.checked && !ser.checked ? 'visible' : 'none');
+  };
+  show.onchange = apply; ser.onchange = apply;
+}
 async function init(){
   try {
+    if (typeof pmtiles !== 'undefined') maplibregl.addProtocol('pmtiles', new pmtiles.Protocol().tile);
     DATA = await (await fetch('data/cells.geojson')).json();
     P = DATA.features.map(f => f.properties); N = P.length;
     let style;
@@ -262,6 +288,7 @@ async function init(){
     link(mapA, mapB); link(mapB, mapA);
     mapB.addControl(new maplibregl.NavigationControl({showCompass:false}), 'top-right');
     initDivider();
+    initCollControls();
     setYear(year);
     if (!basemapOk) document.getElementById('readout').append(h('p', {class:'note'}, 'The basemap could not be loaded, so cells show on a plain background.'));
   } catch (e) {
