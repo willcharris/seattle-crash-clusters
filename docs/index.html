@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where will Seattle's next serious crashes cluster?</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.css">
+<style>
+:root{--ink:#2a2724;--paper:#faf7f1;--rule:#d9d2c5;--muted:#6f685e}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font:14px/1.45 Georgia,'Times New Roman',serif}
+body{display:flex;flex-direction:column}
+header{padding:10px 18px;border-bottom:1px solid var(--rule)}
+h1{font-size:20px;margin:0 0 2px;font-weight:600}
+header p{margin:0;color:var(--muted);font-size:13px}
+#app{flex:1;min-height:0;display:grid;grid-template-columns:370px 1fr}
+#panel{overflow:auto;padding:14px 16px;border-right:1px solid var(--rule)}
+#stage{position:relative;--split:50%;min-height:360px}
+.map{position:absolute;inset:0}
+#mapB{clip-path:inset(0 0 0 var(--split))}
+#divider{position:absolute;top:0;bottom:0;left:var(--split);width:24px;margin-left:-12px;cursor:ew-resize;z-index:5;touch-action:none}
+#divider::before{content:"";position:absolute;left:11px;top:0;bottom:0;width:2px;background:var(--ink)}
+#divider .grip{position:absolute;left:3px;top:50%;width:18px;height:40px;margin-top:-20px;background:var(--paper);border:2px solid var(--ink);border-radius:9px}
+.badge{position:absolute;top:10px;z-index:4;pointer-events:none;background:rgba(250,247,241,.94);border:1px solid var(--ink);padding:4px 8px;font-size:12px;max-width:44%}
+#badgeA{left:10px}#badgeB{right:54px}
+.badge b{letter-spacing:.04em}
+h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 0 6px;font-weight:600}
+#years{display:flex;flex-wrap:wrap;gap:6px}
+#years button{font:inherit;background:var(--paper);border:1px solid var(--ink);padding:4px 10px;cursor:pointer}
+#years button.on{background:var(--ink);color:var(--paper)}
+#years button.fc{border-style:dashed}
+.sw{display:inline-block;width:24px;height:14px;border:1px solid #8a8378;vertical-align:middle;margin-right:6px}
+.lg{margin:3px 0;font-size:13px}
+#readout p{margin:6px 0}
+.big{font-size:22px;font-weight:600}
+.note{color:var(--muted);font-size:12px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-bottom:1px solid var(--rule);padding:3px 4px;text-align:left}
+details{margin-top:10px}
+summary{cursor:pointer}
+@media (max-width:860px){#app{grid-template-columns:1fr;grid-template-rows:56vh auto}#panel{order:2;border-right:0}#stage{order:1}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Where in Seattle will the next serious crashes cluster?</h1>
+  <p>Serious = serious-injury or fatal collision (SDOT severity code 3 or 4). 929 cells of 500 m. Hatched = predicted. Solid = observed.</p>
+</header>
+<div id="app">
+  <aside id="panel">
+    <h2>Year</h2>
+    <div id="years"></div>
+    <h2>How the model did</h2>
+    <div id="readout"></div>
+    <h2>Legend</h2>
+    <div id="legend"></div>
+    <h2>Selected cell</h2>
+    <div id="cell"><p class="note">Click a cell on the map for its main streets and crash history.</p></div>
+    <details>
+      <summary>What the backtest found</summary>
+      <p>Pooled over 2021 to 2024 (1,021 serious crashes), share caught by the top 10% of cells. Random is 10%.</p>
+      <table>
+        <tr><td>Last year's locations</td><td>29% (24% to 34%)</td></tr>
+        <tr><td>Road layout only</td><td>36% (30% to 43%)</td></tr>
+        <tr><td>Last 3 years of crashes</td><td>37% (30% to 42%)</td></tr>
+        <tr><td>3 years plus roads (map model)</td><td>39% (33% to 46%)</td></tr>
+      </table>
+      <p class="note">Roads alone did about as well as three years of history. Adding roads to history gained 2.8 points, but the interval (-1.8 to +7.2) includes zero. Intervals come from resampling cells only. The map model was chosen after seeing these results.</p>
+    </details>
+    <p class="note" style="margin-top:14px">Cells rank areas by predicted risk. They do not predict counts: the model under-predicts the citywide level. Collisions: SDOT Collisions All Years, pulled 2026-12-18. Roads: Overture Maps 2026-12-16.0. Basemap: OpenFreeMap, OpenMapTiles, OpenStreetMap contributors.</p>
+  </aside>
+  <main id="stage">
+    <div id="mapA" class="map"></div>
+    <div id="mapB" class="map"></div>
+    <div id="badgeA" class="badge"></div>
+    <div id="badgeB" class="badge"></div>
+    <div id="divider" role="slider" tabindex="0" aria-label="Swipe between predicted and observed"><div class="grip"></div></div>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script>
+const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
+const BLANK = {version:8, sources:{}, layers:[{id:'bg', type:'background', paint:{'background-color':'#f4f0e8'}}]};
+const CLS_NAME = {4:'Top 10% of cells', 3:'Next 15%', 2:'Next 25%', 1:'Bottom half'};
+const COL = {4:'#8f2410', 3:'#c4651e', 2:'#d9a441'};
+const OBS_COL = ['#c4d2e2', '#7f9fc0', '#2f5379'];
+const YEARS = [2021, 2022, 2023, 2024, 2025, 2027];
+let DATA, P, N, mapA, mapB, year = 2024, selected = null, syncing = false, basemapOk = true;
+
+function h(tag, attrs, ...kids){
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) { if (k === 'style') e.style.cssText = attrs[k]; else e.setAttribute(k, attrs[k]); }
+  kids.forEach(c => e.append(c));
+  return e;
+}
+const pct = x => Math.round(100 * x) + '%';
+const sum = f => P.reduce((a, p) => a + f(p), 0);
+
+function hatch(color, spacing, lw){
+  const s = 32, c = document.createElement('canvas');
+  c.width = c.height = s;
+  const x = c.getContext('2d');
+  x.strokeStyle = color; x.lineWidth = lw;
+  for (let k = 0; k <= 2 * s; k += spacing){ x.beginPath(); x.moveTo(k, 0); x.lineTo(k - 2 * s, 2 * s); x.stroke(); }
+  return x.getImageData(0, 0, s, s);
+}
+function bbox(fc){
+  let w = 1e9, s = 1e9, e = -1e9, n = -1e9;
+  const walk = c => typeof c[0] === 'number' ? (w = Math.min(w, c[0]), e = Math.max(e, c[0]), s = Math.min(s, c[1]), n = Math.max(n, c[1])) : c.forEach(walk);
+  fc.features.forEach(f => walk(f.geometry.coordinates));
+  return [[w, s], [e, n]];
+}
+function makeMap(id, style){
+  const m = new maplibregl.Map({container:id, style:JSON.parse(JSON.stringify(style)), center:[-122.335, 47.62], zoom:10.5, dragRotate:false, attributionControl:{compact:true}});
+  m.touchZoomRotate.disableRotation();
+  return m;
+}
+function addLayers(m, isA){
+  m.addSource('cells', {type:'geojson', data:DATA});
+  if (isA){
+    m.addImage('hatch2', hatch(COL[2], 32, 2.5), {pixelRatio:2});
+    m.addImage('hatch3', hatch(COL[3], 16, 3), {pixelRatio:2});
+    m.addImage('hatch4', hatch(COL[4], 8, 3.2), {pixelRatio:2});
+    [2, 3, 4].forEach(k => m.addLayer({id:'pred' + k, type:'fill', source:'cells', paint:{'fill-pattern':'hatch' + k}}));
+    m.addLayer({id:'pred-line', type:'line', source:'cells', paint:{'line-color':'rgba(0,0,0,0)', 'line-width':0}});
+  } else {
+    m.addLayer({id:'obs', type:'fill', source:'cells', paint:{'fill-color':'rgba(0,0,0,0)', 'fill-opacity':0.88}});
+  }
+  m.addLayer({id:'grid', type:'line', source:'cells', paint:{'line-color':'#a89f8e', 'line-opacity':0.45, 'line-width':0.3}});
+  m.addLayer({id:'hit', type:'fill', source:'cells', paint:{'fill-color':'#000', 'fill-opacity':0.01}});
+  m.addLayer({id:'sel', type:'line', source:'cells', filter:['==', ['get', 'cell_id'], '__none__'], paint:{'line-color':'#111', 'line-width':3}});
+  m.on('click', e => {
+    const f = m.queryRenderedFeatures(e.point, {layers:['hit']})[0];
+    select(f ? f.properties.cell_id : null);
+  });
+  m.on('mouseenter', 'hit', () => m.getCanvas().style.cursor = 'pointer');
+  m.on('mouseleave', 'hit', () => m.getCanvas().style.cursor = '');
+}
+function topWeights(prev){
+  const k = Math.ceil(0.10 * N), v = P.map(p => p['obs_' + prev]), sorted = v.slice().sort((a, b) => b - a), thr = sorted[k - 1];
+  const above = v.filter(x => x > thr).length, ties = v.filter(x => x === thr).length, share = (k - above) / ties;
+  return p => p['obs_' + prev] > thr ? 1 : (p['obs_' + prev] === thr ? share : 0);
+}
+function renderYears(){
+  const box = document.getElementById('years'); box.innerHTML = '';
+  YEARS.forEach(y => {
+    const b = h('button', {class:(y === year ? 'on ' : '') + (y === 2027 ? 'fc' : '')}, y === 2027 ? '2027 forecast' : (y === 2025 ? '2025*' : String(y)));
+    b.onclick = () => setYear(y);
+    box.append(b);
+  });
+  box.append(h('div', {class:'note', style:'width:100%'}, '* 2025 records may still be arriving. 2020 is never scored.'));
+}
+function renderLegend(){
+  const box = document.getElementById('legend'); box.innerHTML = '';
+  const hs = (c, p) => 'background:repeating-linear-gradient(135deg,' + c + ' 0 2px,transparent 2px ' + p + 'px)';
+  box.append(
+    h('div', {class:'lg'}, h('span', {class:'sw', style:hs(COL[4], 5)}), 'Predicted: top 10% of cells'),
+    h('div', {class:'lg'}, h('span', {class:'sw', style:hs(COL[3], 9)}), 'Predicted: next 15%'),
+    h('div', {class:'lg'}, h('span', {class:'sw', style:hs(COL[2], 16)}), 'Predicted: next 25%'),
+    h('div', {class:'lg'}, h('span', {class:'sw', style:'background:#f4f0e8'}), 'Predicted: bottom half (no hatch)')
+  );
+  const th = year === 2027 ? ['1 serious crash', '2 to 3 serious crashes', '4 or more serious crashes'] : ['1 serious crash', '2 serious crashes', '3 or more serious crashes'];
+  th.forEach((t, i) => box.append(h('div', {class:'lg'}, h('span', {class:'sw', style:'background:' + OBS_COL[i]}), 'Observed: ' + t + (year === 2027 ? ', 2023 to 2025 total' : ''))));
+}
+function renderReadout(){
+  const box = document.getElementById('readout'); box.innerHTML = '';
+  if (year === 2027){
+    box.append(
+      h('p', {}, h('b', {}, 'SCENARIO, not observed. '), 'Ranking for 2027 from 2023 to 2025 crash history and road features. It ranks cells and gives no count.'),
+      h('p', {}, 'In the backtest, the model\u2019s top 10% of cells held 39% of the next year\u2019s serious crashes (2021 to 2024 pooled). Random is 10%.'),
+      h('p', {class:'note'}, 'The solid layer on the right adds up observed serious crashes in 2023 to 2025 for comparison.')
+    );
+    return;
+  }
+  const y = year, tot = sum(p => p['obs_' + y]);
+  const n4 = sum(p => p['bt_class_' + y] === 4 ? p['obs_' + y] : 0);
+  const n34 = sum(p => p['bt_class_' + y] >= 3 ? p['obs_' + y] : 0);
+  const w = topWeights(y - 1), nb = sum(p => w(p) * p['obs_' + y]);
+  box.append(
+    h('p', {}, h('b', {}, 'BACKTESTED. '), 'Predicted for ' + y + ' using only data through ' + (y - 1) + '.'),
+    h('p', {}, h('span', {class:'big'}, pct(n4 / tot)), ' of the ' + tot + ' serious crashes in ' + y + ' fell in the model\u2019s top 10% of cells (' + n4 + ' crashes).'),
+    h('p', {}, h('span', {class:'big'}, pct(nb / tot)), ' fell in the top 10% by ' + (y - 1) + ' crash count. Random: 10%.'),
+    h('p', {class:'note'}, 'Top 25% of cells by the model: ' + pct(n34 / tot) + '. One year is noisy; see the pooled results below.' + (y === 2025 ? ' 2025 is provisional.' : ''))
+  );
+}
+function renderBadges(){
+  const a = document.getElementById('badgeA'), b = document.getElementById('badgeB');
+  a.innerHTML = ''; b.innerHTML = '';
+  if (year === 2027){
+    a.append(h('b', {}, 'SCENARIO'), ' 2027 forecast (hatched)');
+    b.append(h('b', {}, 'OBSERVED'), ' 2023 to 2025 (solid)');
+  } else {
+    a.append(h('b', {}, 'BACKTESTED'), ' ' + year + ' prediction (hatched)');
+    b.append(h('b', {}, 'OBSERVED'), ' serious crashes in ' + year + (year === 2025 ? ', provisional' : '') + ' (solid)');
+  }
+}
+function setYear(y){
+  year = y;
+  const fc = y === 2027 ? 'fc_class_2027' : 'bt_class_' + y;
+  const of = y === 2027 ? 'obs_3yr_2023_2025' : 'obs_' + y;
+  [2, 3, 4].forEach(k => mapA.setFilter('pred' + k, ['==', ['get', fc], k]));
+  mapA.setPaintProperty('pred-line', 'line-color', ['match', ['get', fc], 4, COL[4], 3, COL[3], 2, COL[2], 'rgba(0,0,0,0)']);
+  mapA.setPaintProperty('pred-line', 'line-width', ['match', ['get', fc], 4, 1.6, 3, 1, 2, 0.6, 0]);
+  const th = y === 2027 ? [1, 2, 4] : [1, 2, 3];
+  mapB.setPaintProperty('obs', 'fill-color', ['step', ['get', of], 'rgba(0,0,0,0)', th[0], OBS_COL[0], th[1], OBS_COL[1], th[2], OBS_COL[2]]);
+  renderYears(); renderLegend(); renderReadout(); renderBadges(); renderCell();
+}
+function select(id){
+  selected = id;
+  const f = id === null ? ['==', ['get', 'cell_id'], '__none__'] : ['==', ['get', 'cell_id'], id];
+  mapA.setFilter('sel', f); mapB.setFilter('sel', f);
+  renderCell();
+}
+function renderCell(){
+  const box = document.getElementById('cell'); box.innerHTML = '';
+  const p = selected === null ? null : P.find(q => q.cell_id === selected);
+  if (!p){ box.append(h('p', {class:'note'}, 'Click a cell on the map for its main streets and crash history.')); return; }
+  box.append(h('p', {}, h('b', {}, p.streets ? p.streets : 'No named motor streets in this cell')));
+  const t = h('table', {}, h('tr', {}, h('th', {}, 'Year'), h('th', {}, 'Predicted (backtested)'), h('th', {}, 'Observed')));
+  [2021, 2022, 2023, 2024, 2025].forEach(y => t.append(h('tr', {style:y === year ? 'font-weight:600' : ''}, h('td', {}, String(y) + (y === 2025 ? '*' : '')), h('td', {}, CLS_NAME[p['bt_class_' + y]]), h('td', {}, String(p['obs_' + y])))));
+  t.append(h('tr', {style:year === 2027 ? 'font-weight:600' : ''}, h('td', {}, '2027'), h('td', {}, CLS_NAME[p.fc_class_2027] + ' (scenario)'), h('td', {}, '-')));
+  box.append(t);
+  const ys = []; for (let y = 2015; y <= 2025; y++) ys.push(y);
+  const mx = Math.max(1, ...ys.map(y => p['obs_' + y]));
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 236 56'); svg.setAttribute('width', '100%');
+  ys.forEach((y, i) => {
+    const v = p['obs_' + y], bh = 36 * v / mx, r = document.createElementNS(NS, 'rect');
+    r.setAttribute('x', 4 + i * 20); r.setAttribute('width', 15); r.setAttribute('y', 40 - bh); r.setAttribute('height', Math.max(bh, v ? 1 : 0));
+    r.setAttribute('fill', y === year ? '#111' : '#7f9fc0');
+    svg.append(r);
+    if (i % 2 === 0){ const tx = document.createElementNS(NS, 'text'); tx.setAttribute('x', 4 + i * 20); tx.setAttribute('y', 52); tx.setAttribute('font-size', 8); tx.textContent = y; svg.append(tx); }
+  });
+  box.append(h('p', {class:'note'}, 'Observed serious crashes per year, 2015 to 2025 (tallest bar = ' + mx + ').'), svg);
+}
+function initDivider(){
+  const stage = document.getElementById('stage'), d = document.getElementById('divider');
+  let drag = false;
+  const set = px => { px = Math.max(40, Math.min(stage.clientWidth - 40, px)); stage.style.setProperty('--split', px + 'px'); };
+  d.addEventListener('pointerdown', e => { drag = true; d.setPointerCapture(e.pointerId); });
+  d.addEventListener('pointermove', e => { if (drag) set(e.clientX - stage.getBoundingClientRect().left); });
+  d.addEventListener('pointerup', () => drag = false);
+  d.addEventListener('keydown', e => {
+    const cur = d.getBoundingClientRect().left - stage.getBoundingClientRect().left + 12;
+    if (e.key === 'ArrowLeft') set(cur - 30);
+    if (e.key === 'ArrowRight') set(cur + 30);
+  });
+}
+async function init(){
+  try {
+    DATA = await (await fetch('data/cells.geojson')).json();
+    P = DATA.features.map(f => f.properties); N = P.length;
+    let style;
+    try { const r = await fetch(STYLE_URL); if (!r.ok) throw new Error('bad status'); style = await r.json(); }
+    catch (e) { style = BLANK; basemapOk = false; }
+    mapA = makeMap('mapA', style); mapB = makeMap('mapB', style);
+    await Promise.all([mapA, mapB].map(m => new Promise(r => m.once('load', r))));
+    addLayers(mapA, true); addLayers(mapB, false);
+    const bb = bbox(DATA);
+    mapA.fitBounds(bb, {padding:24, animate:false}); mapB.fitBounds(bb, {padding:24, animate:false});
+    const link = (a, b) => a.on('move', () => { if (syncing) return; syncing = true; b.jumpTo({center:a.getCenter(), zoom:a.getZoom()}); syncing = false; });
+    link(mapA, mapB); link(mapB, mapA);
+    mapB.addControl(new maplibregl.NavigationControl({showCompass:false}), 'top-right');
+    initDivider();
+    setYear(year);
+    if (!basemapOk) document.getElementById('readout').append(h('p', {class:'note'}, 'The basemap could not be loaded, so cells show on a plain background.'));
+  } catch (e) {
+    document.getElementById('readout').append(h('p', {}, 'The map could not start: ' + e.message + '. Serve the site folder over http, not file://.'));
+  }
+}
+init();
+</script>
+</body>
+</html>

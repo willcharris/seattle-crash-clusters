@@ -1,0 +1,13 @@
+{
+  "release_overture": "2026-12-16.0",
+  "cells": 929,
+  "cell_size_m": 500,
+  "grid_crs": "EPSG:32610",
+  "target": "serious crashes, MAXSEVERITYCODE 3 or 4, per cell per year",
+  "columns": {
+    "obs_YYYY": "observed",
+    "bt_pred/rankpct/top10_YYYY": "backtested, one-year-ahead B3+R; 2025 provisional",
+    "fc_*_2027": "forecast, two-year-ahead B3+R, history 2023-2025"
+  },
+  "model": "PoissonRegressor alpha 0.01 on standardized [log1p(3-year mean), log1p road lengths by class, motor segment count]"
+}

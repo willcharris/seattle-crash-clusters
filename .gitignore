@@ -1,0 +1,4 @@
+data/raw/
+docs/data/*.ndjson
+__pycache__/
+*.pyc
