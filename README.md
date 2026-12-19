@@ -159,3 +159,4 @@ William Harris. Map illustrator and cartographer working in geospatial analysis.
 - Collisions: SDOT Collisions All Years, City of Seattle Open Data portal. Custom license; the City makes no warranty as to accuracy. Pulled 2026-12-18, 264,275 records. Not endorsed by the City of Seattle or SDOT.
 - Roads: Overture Maps Foundation transportation segments, release 2026-12-16.0. © OpenStreetMap contributors, available under the Open Database License (ODbL). Data from TomTom. The road-derived files in this repo (`data/processed/cell_features.csv` and the street names in `docs/data/cells.geojson`) are derived from this data and are offered under ODbL.
 - Basemap: OpenFreeMap, © OpenMapTiles, data from OpenStreetMap.
+- Code: MIT License (see `LICENSE`). It covers the scripts and the site code, not the data, which keeps the licenses listed above.
