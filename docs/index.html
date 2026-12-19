@@ -53,7 +53,7 @@ summary{cursor:pointer}
     <h2>Individual collisions</h2>
     <label class="lg"><input type="checkbox" id="showColl"> Show collision points on the observed side (zoom in to level 12 or closer)</label>
     <label class="lg"><input type="checkbox" id="serOnly" checked> Serious only</label>
-    <p class="note">Points are SDOT collisions with coordinates for the selected year. Counts of minor collisions shifted with reporting changes (for example in 2013 and 2020), so treat them as context, not a trend.</p>
+    <p class="note">Each dot is a location from SDOT collisions for the selected year. Collisions snapped to the same point share one dot, so there are fewer dots than crashes, and overlapping dots look darker. Counts of minor collisions shifted with reporting changes (for example in 2013 and 2020), so treat them as context, not a trend.</p>
     <h2>How the model did</h2>
     <div id="readout"></div>
     <h2>Legend</h2>
@@ -135,7 +135,7 @@ function addLayers(m, isA){
   if (!isA){
     m.addSource('coll', {type:'vector', url:'pmtiles://' + new URL('data/collisions.pmtiles', location.href).href});
     m.addLayer({id:'coll-other', type:'circle', source:'coll', 'source-layer':'collisions', minzoom:12, layout:{visibility:'none'}, paint:{'circle-radius':['interpolate', ['linear'], ['zoom'], 12, 1.2, 16, 3], 'circle-color':'#7a7468', 'circle-opacity':0.4}});
-    m.addLayer({id:'coll-serious', type:'circle', source:'coll', 'source-layer':'collisions', minzoom:12, layout:{visibility:'none'}, paint:{'circle-radius':['interpolate', ['linear'], ['zoom'], 12, 3, 16, 7], 'circle-color':'#2a2724', 'circle-stroke-color':'#ffffff', 'circle-stroke-width':1}});
+    m.addLayer({id:'coll-serious', type:'circle', source:'coll', 'source-layer':'collisions', minzoom:12, layout:{visibility:'none'}, paint:{'circle-radius':['interpolate', ['linear'], ['zoom'], 12, 3, 16, 7], 'circle-color':'#2a2724', 'circle-opacity':0.55, 'circle-stroke-color':'#ffffff', 'circle-stroke-width':1}});
   }
   m.addLayer({id:'hit', type:'fill', source:'cells', paint:{'fill-color':'#000', 'fill-opacity':0.01}});
   m.addLayer({id:'sel', type:'line', source:'cells', filter:['==', ['get', 'cell_id'], '__none__'], paint:{'line-color':'#111', 'line-width':3}});
