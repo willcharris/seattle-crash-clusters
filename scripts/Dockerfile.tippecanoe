@@ -1,0 +1,6 @@
+FROM ubuntu:24.04
+RUN apt-get update && apt-get -y install build-essential libsqlite3-dev zlib1g-dev
+COPY . /tmp/tippecanoe-src
+WORKDIR /tmp/tippecanoe-src
+RUN make -j4 && make install
+WORKDIR /data
